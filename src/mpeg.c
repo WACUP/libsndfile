@@ -26,7 +26,8 @@
 
 #include "mpeg.h"
 
-#include <delayimp.h>
+#define WA_UTILS_SIMPLE
+#include <loader/loader/utils.h>
 
 static int	mpeg_write_header (SF_PRIVATE *psf, int calc_length) ;
 static int	mpeg_command (SF_PRIVATE *psf, int command, void *data, int datasize) ;
@@ -140,7 +141,7 @@ mpeg_open (SF_PRIVATE *psf)
 	static int checked_mpg123;
 	if (!checked_mpg123)
 	{
-		checked_mpg123 = SUCCEEDED(__HrLoadAllImportsForDll("mpg123.dll"));
+		checked_mpg123 = SUCCEEDED(LoadAllImportsForDll("mpg123.dll", __pfnDliNotifyHook2));
 	}
 
 	/* Choose variable bitrate mode by default for standalone files.*/

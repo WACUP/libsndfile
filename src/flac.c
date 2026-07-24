@@ -35,7 +35,8 @@
 #include	<FLAC/stream_encoder.h>
 #include	<FLAC/metadata.h>
 
-#include	<delayimp.h>
+#define WA_UTILS_SIMPLE
+#include	<loader/loader/utils.h>
 
 /*------------------------------------------------------------------------------
 ** Private static functions.
@@ -749,7 +750,7 @@ flac_open	(SF_PRIVATE *psf)
 	static int checked_flac;
 	if (!checked_flac)
 	{
-		checked_flac = SUCCEEDED(__HrLoadAllImportsForDll("libflac.dll"));
+		checked_flac = SUCCEEDED(LoadAllImportsForDll("libflac.dll", __pfnDliNotifyHook2));
 	}
 
 	if (psf->file.mode == SFM_READ)

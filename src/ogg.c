@@ -77,7 +77,8 @@
 
 #include "ogg.h"
 
-#include <delayimp.h>
+#define WA_UTILS_SIMPLE
+#include <loader/loader/utils.h>
 
 #define OGG_SYNC_READ_SIZE (2048)
 #define OGG_PAGE_SIZE_MAX (65307)
@@ -736,9 +737,9 @@ ogg_open (SF_PRIVATE *psf)
 	static int checked_oggs;
 	if (!checked_oggs)
 	{
-		checked_oggs = (SUCCEEDED(__HrLoadAllImportsForDll("libflac.dll")) &&
-						SUCCEEDED(__HrLoadAllImportsForDll("libopus.dll")) &&
-						SUCCEEDED(__HrLoadAllImportsForDll("libvorbis.dll")));
+		checked_oggs = (SUCCEEDED(LoadAllImportsForDll("libflac.dll", __pfnDliNotifyHook2)) &&
+						SUCCEEDED(LoadAllImportsForDll("libopus.dll", __pfnDliNotifyHook2)) &&
+						SUCCEEDED(LoadAllImportsForDll("libvorbis.dll", __pfnDliNotifyHook2)));
 	}
 
 	if (psf->file.mode == SFM_READ)

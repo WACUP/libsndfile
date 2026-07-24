@@ -31,7 +31,8 @@
 #include	"common.h"
 #include	"wavlike.h"
 
-#include <delayimp.h>
+#define WA_UTILS_SIMPLE
+#include	<loader/loader/utils.h>
 
 /*------------------------------------------------------------------------------
  * Macros to handle big/little endian issues.
@@ -294,7 +295,7 @@ wav_open	(SF_PRIVATE *psf)
 					static int checked_mpg123;
 					if (!checked_mpg123)
 					{
-						checked_mpg123 = SUCCEEDED(__HrLoadAllImportsForDll("mpg123.dll"));
+						checked_mpg123 = SUCCEEDED(LoadAllImportsForDll("mpg123.dll", __pfnDliNotifyHook2));
 					}
 
 					error = mpeg_init (psf, SF_BITRATE_MODE_CONSTANT, SF_FALSE) ;
