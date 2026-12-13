@@ -162,8 +162,8 @@
 #if HAVE_EXTERNAL_XIPH_LIBS
 
 #include <ogg/ogg.h>
-#include /*<opus/*/<opus.h>
-#include /*<opus/*/<opus_multistream.h>
+#include <opus.h>
+#include <opus_multistream.h>
 
 #include "ogg.h"
 #include "ogg_vcomment.h"
@@ -845,7 +845,7 @@ ogg_opus_write_header (SF_PRIVATE *psf, int UNUSED (calc_length))
 		} ;
 
 	/*
-	** Metadata Tags (manditory)
+	** Metadata Tags (mandatory)
 	**
 	** All tags must be in one packet, which may span pages, and these pages
 	** must not contain any other packets, so flush. The vendor string should
@@ -1717,6 +1717,10 @@ ogg_opus_command (SF_PRIVATE *psf, int command, void *data, int datasize)
 			*/
 			if (data == NULL || datasize != SIGNED_SIZEOF (double))
 				return SFE_BAD_COMMAND_PARAM ;
+			if (psf->file.mode != SFM_WRITE)
+			{	psf->error = SFE_NOT_WRITEMODE ;
+				return SF_FALSE ;
+				} ;
 
 			latency = *((double *) data) ;
 			if (latency < 50)
@@ -1735,6 +1739,10 @@ ogg_opus_command (SF_PRIVATE *psf, int command, void *data, int datasize)
 			*/
 			if (data == NULL || datasize != SIGNED_SIZEOF (double))
 				return SFE_BAD_COMMAND_PARAM ;
+			if (psf->file.mode != SFM_WRITE)
+			{	psf->error = SFE_NOT_WRITEMODE ;
+				return SF_FALSE ;
+				} ;
 
 			/* Usable bitrate range is  [6, 256] kbps per channel. */
 			quality = *((double *) data) ;
@@ -1810,7 +1818,7 @@ ogg_opus_byterate (SF_PRIVATE *psf)
 			return (ppkt->bytes * 8000) / opus_packet_get_nb_samples (ppkt->packet, ppkt->bytes, 8000) ;
 			} ;
 
-		if (psf->datalength != SF_COUNT_MAX)
+		if (psf->datalength != SF_COUNT_MAX && psf->sf.frames > 0)
 			return (psf->datalength * psf->sf.samplerate) / psf->sf.frames ;
 		} ;
 

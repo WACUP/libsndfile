@@ -32,6 +32,8 @@
 #include "utils.h"
 
 static void vio_test (const char *fname, int format) ;
+static void vio_empty_chunk_test (void) ;
+static void vio_short_read_test (const char *fname, int format) ;
 
 int
 main (void)
@@ -40,6 +42,11 @@ main (void)
 	vio_test ("vio_pcm24.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_24) ;
 	vio_test ("vio_float.au", SF_FORMAT_AU | SF_FORMAT_FLOAT) ;
 	vio_test ("vio_pcm24.paf", SF_FORMAT_PAF | SF_FORMAT_PCM_24) ;
+	vio_empty_chunk_test () ;
+
+	/* One of the two hits the byte swapping path on any host. */
+	vio_short_read_test ("pcm16.aiff", SF_FORMAT_AIFF | SF_FORMAT_PCM_16) ;
+	vio_short_read_test ("pcm16.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16) ;
 
 	return 0 ;
 } /* main */
@@ -235,3 +242,133 @@ vio_test (const char *fname, int format)
 	puts ("ok") ;
 } /* vio_test */
 
+
+static void
+vio_empty_chunk_test (void)
+{	static VIO_DATA vio_data ;
+	static const unsigned char aiff_data [] =
+	{	'F' , 'O' , 'R' , 'M' ,
+		0x00, 0x00, 0x00, 0x36, /* FORM length */
+		'A' , 'I' , 'F' , 'F' ,
+		'C' , 'O' , 'M' , 'M' ,
+		0x00, 0x00, 0x00, 0x12, /* COMM length */
+		0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x40, 0x0E, 0xAC, 0x44,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		'A' , 'N' , 'N' , 'O' ,
+		0x00, 0x00, 0x00, 0x00, /* ANNO length */
+		'S' , 'S' , 'N' , 'D' ,
+		0x00, 0x00, 0x00, 0x08, /* SSND length */
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		} ;
+
+	SF_VIRTUAL_IO vio ;
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	SF_CHUNK_INFO chunk_info ;
+	SF_CHUNK_ITERATOR * iterator ;
+	unsigned char byte ;
+	int err ;
+
+	print_test_name ("virtual i/o test", "empty chunk") ;
+
+	vio.get_filelen = vfget_filelen ;
+	vio.seek = vfseek ;
+	vio.read = vfread ;
+	vio.write = vfwrite ;
+	vio.tell = vftell ;
+
+	memcpy (vio_data.data, aiff_data, sizeof (aiff_data)) ;
+	vio_data.offset = 0 ;
+	vio_data.length = sizeof (aiff_data) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+
+	if ((file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &vio_data)) == NULL)
+	{	printf ("\n\nLine %d : sf_open_virtual failed with error : ", __LINE__) ;
+		fflush (stdout) ;
+		puts (sf_strerror (NULL)) ;
+		exit (1) ;
+		} ;
+
+	memset (&chunk_info, 0, sizeof (chunk_info)) ;
+	memcpy (chunk_info.id, "ANNO", 4) ;
+	chunk_info.id_size = 4 ;
+
+	if ((iterator = sf_get_chunk_iterator (file, &chunk_info)) == NULL)
+	{	printf ("\n\nLine %d : sf_get_chunk_iterator returned NULL.\n\n", __LINE__) ;
+		exit (1) ;
+		} ;
+
+	chunk_info.data = &byte ;
+
+	if ((err = sf_get_chunk_data (iterator, &chunk_info)) != SF_ERR_NO_ERROR)
+	{	printf ("\n\nLine %d : sf_get_chunk_data returned %s.\n\n", __LINE__, sf_error_number (err)) ;
+		exit (1) ;
+		} ;
+
+	sf_close (file) ;
+
+	puts ("ok") ;
+} /* vio_empty_chunk_test */
+
+static void
+vio_short_read_test (const char *fname, int format)
+{	static VIO_DATA vio_data ;
+	static short data [256] ;
+	const int items = ARRAY_LEN (data), missing = 100 ;
+
+	SF_VIRTUAL_IO vio ;
+	SNDFILE * file ;
+	SF_INFO sfinfo ;
+	sf_count_t count ;
+	int k ;
+
+	print_test_name ("virtual i/o short read test", fname) ;
+
+	vio.get_filelen = vfget_filelen ;
+	vio.seek = vfseek ;
+	vio.read = vfread ;
+	vio.write = vfwrite ;
+	vio.tell = vftell ;
+
+	vio_data.offset = 0 ;
+	vio_data.length = 0 ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	sfinfo.format = format ;
+	sfinfo.channels = 1 ;
+	sfinfo.samplerate = 44100 ;
+
+	file = sf_open_virtual (&vio, SFM_WRITE, &sfinfo, &vio_data) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_WRITE) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+	gen_short_data (data, items, 0) ;
+	sf_write_short (file, data, items) ;
+	sf_close (file) ;
+
+	memset (&sfinfo, 0, sizeof (sfinfo)) ;
+	vio_data.offset = 0 ;
+
+	file = sf_open_virtual (&vio, SFM_READ, &sfinfo, &vio_data) ;
+	exit_if_true (file == NULL, "\n\nLine %d : sf_open_virtual (SFM_READ) failed : %s\n\n", __LINE__, sf_strerror (NULL)) ;
+
+	/* Truncate the data after the header has been parsed, so the codec
+	** sees a genuine short read rather than a frame count clamped at open. */
+	vio_data.length -= missing * SIGNED_SIZEOF (short) ;
+
+	for (k = 0 ; k < items ; k++)
+		data [k] = 0x1234 ;
+
+	count = sf_read_short (file, data, items) ;
+	exit_if_true (count != items - missing,
+		"\n\nLine %d : sf_read_short returned %d (should be %d).\n\n", __LINE__, (int) count, items - missing) ;
+	check_short_data (data, (int) count, 0, __LINE__) ;
+
+	/* The caller's buffer past the returned count must be left alone. */
+	for (k = (int) count ; k < items ; k++)
+		exit_if_true (data [k] != 0x1234,
+			"\n\nLine %d : data [%d] = 0x%04x was modified past the returned count.\n\n", __LINE__, k, data [k] & 0xffff) ;
+
+	sf_close (file) ;
+
+	puts ("ok") ;
+} /* vio_short_read_test */

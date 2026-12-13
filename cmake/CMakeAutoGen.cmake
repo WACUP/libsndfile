@@ -1,7 +1,7 @@
 # CMake implementation of AutoGen
 # Copyright (C) 2017 Anonymous Maarten <anonymous.maarten@gmail.com>
 
-set(AUTOGEN_SCRIPT "${CMAKE_MODULE_PATH}/CMakeAutoGenScript.cmake")
+set(AUTOGEN_SCRIPT "${CMAKE_CURRENT_LIST_DIR}/CMakeAutoGenScript.cmake")
 
 function(lsf_autogen DIR_REL NAME_WE)
 	set(EXTS ${ARGN})
@@ -35,11 +35,15 @@ function(add_autogen_target INPUT OUTPUTDIR)
 		list(APPEND EXTRA_ARGS "-DOUTPUTDIR=${OUTPUTDIR}")
 	endif()
 
+	# Every .def names the template with its own basename, see the
+	# "autogen definitions" line that CMakeAutoGenScript.cmake parses.
+	string(REGEX REPLACE "\\.def$" ".tpl" TEMPLATE "${INPUT}")
+
 	add_custom_command(
 		OUTPUT ${ARTIFACTS}
 		COMMAND ${CMAKE_COMMAND} "-DDEFINITION=${INPUT}" ${EXTRA_ARGS} -P "${AUTOGEN_SCRIPT}"
 		MAIN_DEPENDENCY "${INPUT}"
-		DEPENDS "${AUTOGEN_SCRIPT}"
+		DEPENDS "${AUTOGEN_SCRIPT}" "${TEMPLATE}"
 		COMMENT "CMakeAutoGen: generating ${OUTPUTFILES}"
 		WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
 	)
